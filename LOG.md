@@ -1,3 +1,9 @@
+## 2026-11-30 — Consolidate consent replay guidance
+
+Callum approved removing the Vana consent replay from his public personal skills and keeping the useful QA distinctions at this runbook owner. Preserve the approved Readwise prompt and environment procedure. Add only operator isolation, fresh-grant and read-versus-cache evidence distinctions that are not already explicit. This is documentation consolidation, with no live replay, account access, collection or payment. Deliver through the repository's branch/PR route; no merge or release.
+
+Documentation consolidation is prepared: the approved prompt is byte-for-byte unchanged, both changed documents pass the repository formatter, and no runtime or live QA action was performed. The PR owns review and integration.
+
 ## BUI-968 — Factory preflight refusal, 5 November 2026
 
 Fix only collection admission and its safe recovery message. Work separately from the preserved Readwise acceptance run and the dirty primary CLI checkout. Factory owns stable static-check inputs; this companion handles its typed stale-check refusal without parsing an error as an attempt. No live collection, account/key access, publication, funding or registration changes.
