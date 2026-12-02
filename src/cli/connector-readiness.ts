@@ -14,7 +14,7 @@ const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const revision = z.string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
 const tierSchema = z.enum(["development", "preview", "supported"]);
 
-/** Upstream-owned verdicts and requirements; legacy reports remain visible. */
+/** Upstream-owned verdicts and requirements; legacy reports remain visible and unknown additive fields are stripped. */
 export const conformanceReportSchema = z
   .object({
     schema: z.literal("pdpp.conformance-report/1").optional(),
@@ -22,6 +22,7 @@ export const conformanceReportSchema = z
     connector: name,
     tier: tierSchema.nullable().optional(),
     mode: z.enum(["full", "static"]).optional(),
+    review_ready: z.boolean().optional(),
     subject: z
       .object({
         revision: revision.nullable(),
@@ -29,26 +30,22 @@ export const conformanceReportSchema = z
         source_digest: hash.nullable(),
         declaration_digest: hash.nullable(),
       })
-      .strict()
       .optional(),
     isKnownScaffold: z.boolean(),
     steps: z
       .array(
-        z
-          .object({
-            name,
-            verdict: z.enum(["PASS", "FAIL", "UNKNOWN", "WEAK", "ADVISORY"]),
-            detail: text,
-            nextAction: text.optional(),
-            advisory: z.boolean().optional(),
-            required_for_review: z.boolean().optional(),
-          })
-          .strict(),
+        z.object({
+          name,
+          verdict: z.enum(["PASS", "FAIL", "UNKNOWN", "WEAK", "ADVISORY"]),
+          detail: text,
+          nextAction: text.optional(),
+          advisory: z.boolean().optional(),
+          required_for_review: z.boolean().optional(),
+        }),
       )
       .min(1)
       .max(100),
   })
-  .strict()
   .refine(
     (report) =>
       new Set(report.steps.map((step) => step.name)).size ===
@@ -246,6 +243,7 @@ export function submissionReadiness(input: {
         gaps.push(
           `The full conformance report is missing ${required}. Run conformance with --submission-pilot.`,
         );
+    let hasBlockingStepGap = false;
     for (const step of report.steps) {
       if (step.required_for_review === undefined)
         gaps.push(
@@ -255,11 +253,14 @@ export function submissionReadiness(input: {
       if (
         step.required_for_review ||
         (step.verdict === "FAIL" && !step.advisory)
-      )
+      ) {
+        hasBlockingStepGap = true;
         gaps.push(`Upstream ${step.name} must pass for the proposed tier.`);
-      else if (!dispositions[step.name])
+      } else if (!dispositions[step.name])
         gaps.push(`Explain the open upstream ${step.name} finding.`);
     }
+    if (report.review_ready === false && !hasBlockingStepGap)
+      gaps.push("Upstream conformance reported review_ready: false.");
     for (const key of Object.keys(dispositions))
       if (
         !report.steps.some(

@@ -366,6 +366,66 @@ it("keeps an explained Development evidence gap visible without blocking review"
   );
 });
 
+it("accepts review_ready and strips unknown additive fields on upstream conformance reports", async () => {
+  const evidence = reviewEvidence(head);
+  Object.assign(evidence.conformance, {
+    review_ready: true,
+    extra_metadata: "drop-me",
+  });
+  Object.assign(evidence.conformance.subject, { extra_subject: true });
+  Object.assign(evidence.conformance.steps[0]!, { future_flag: true });
+
+  const { code, result } = await preview(evidence);
+  expect(code).toBe(0);
+  expect(result.readiness).toMatchObject({ ready: true, tier: "development" });
+  expect(result.verification.conformance.review_ready).toBe(true);
+  expect(JSON.stringify(result.verification.conformance)).not.toContain(
+    "extra_metadata",
+  );
+  expect(JSON.stringify(result.verification.conformance)).not.toContain(
+    "extra_subject",
+  );
+  expect(JSON.stringify(result.verification.conformance)).not.toContain(
+    "future_flag",
+  );
+});
+
+it("withholds review readiness when review_ready is false even if all steps pass", async () => {
+  const claim = {
+    schema: "pdpp.connector-claim/1",
+    connector: "example",
+    claim: "diagnostic_replay",
+    captured_at: "2026-11-18T00:00:00Z",
+    verified_at: "2026-11-18T00:01:00Z",
+    captured_with: {
+      source_digest: "a".repeat(64),
+      declaration_digest: "b".repeat(64),
+    },
+    runs: 2,
+    coverage: ["empty_state_run"],
+    drivers: ["recorded-http"],
+    limitations: ["process-local network isolation"],
+  };
+  mkdirSync(path.join(checkout, "connectors/example/evidence"));
+  writeFileSync(
+    path.join(checkout, "connectors/example/evidence/claim.json"),
+    JSON.stringify(claim),
+  );
+  head = commit();
+  const evidence = reviewEvidence(head);
+  Object.assign(evidence.conformance, { review_ready: false });
+  evidence.conformance.steps.find((step) => step.name === "evidence")!.verdict =
+    "PASS";
+  delete (evidence.dispositions as Record<string, string>).evidence;
+
+  const { code, result } = await preview(evidence);
+  expect(code).toBe(0);
+  expect(result.readiness.ready).toBe(false);
+  expect(result.readiness.gaps).toEqual([
+    "Upstream conformance reported review_ready: false.",
+  ]);
+});
+
 it.each([
   "revision",
   "base",
