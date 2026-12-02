@@ -241,6 +241,53 @@ describe("connector build subprocess policy", () => {
     });
   });
 
+  it("preserves review_ready: false and strips unknown additive fields from Factory conformance evidence", async () => {
+    await profile();
+    const result = pass();
+    const report = {
+      schema: "pdpp.conformance-report/1",
+      connector: "example_export",
+      mode: "full",
+      review_ready: false,
+      extra_metadata: "drop-me",
+      subject: {
+        revision: "a".repeat(40),
+        clean: true,
+        source_digest: "b".repeat(64),
+        declaration_digest: "c".repeat(64),
+        extra_subject: true,
+      },
+      isKnownScaffold: false,
+      steps: [
+        {
+          name: "coverage",
+          verdict: "UNKNOWN",
+          detail: "Coverage not exercised",
+          nextAction: "Add a driver",
+          future_flag: true,
+        },
+      ],
+    };
+    await configure({
+      result: {
+        ...result,
+        evidence: { ...result.evidence, conformance: report },
+      },
+    });
+    const output = await run(["check", "--job", id]);
+    expect(output.code, JSON.stringify(output.value)).toBe(0);
+    expect(output.value.evidence.conformance.review_ready).toBe(false);
+    expect(JSON.stringify(output.value.evidence.conformance)).not.toContain(
+      "extra_metadata",
+    );
+    expect(JSON.stringify(output.value.evidence.conformance)).not.toContain(
+      "extra_subject",
+    );
+    expect(JSON.stringify(output.value.evidence.conformance)).not.toContain(
+      "future_flag",
+    );
+  });
+
   it("prints bundled instructions without resolving Factory or reading a request", async () => {
     vi.stubEnv("VANA_FACTORY_BUILD", "invalid shell text");
     const output = await run(["build", "--instructions"]);
@@ -252,10 +299,10 @@ describe("connector build subprocess policy", () => {
     expect(output.value.instructions).toContain("static_and_fixture");
     expect(output.value.instructions).toContain("VANA_FACTORY_BUILD");
     expect(output.value.instructions).toContain(
-      'npm install --prefix "$VANA_FACTORY_TOOLS" --ignore-scripts --no-audit --no-fund https://github.com/vana-com/vana-cli/releases/download/v0.47.0/vana-factory-core-0.0.7.tgz',
+      'npm install --prefix "$VANA_FACTORY_TOOLS" --ignore-scripts --no-audit --no-fund https://github.com/vana-com/vana-cli/releases/download/v0.47.0/vana-factory-core-0.0.8.tgz',
     );
     expect(output.value.instructions).toContain(
-      "56d7077958bd58c1ae8b020ff350f40fdbac52af20be7c413ac295395640049b",
+      "292381ffd598cce47896ee9ea0ed4b6fa624a6f8932a58264b9f2343f4c26c88",
     );
     expect(output.value.instructions).toContain(
       'export VANA_FACTORY_TOOLS="${VANA_HOME:-$HOME/.vana}/factory-tools"',
