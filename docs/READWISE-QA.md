@@ -5,6 +5,8 @@ Readwise highlights already stored on the Dev QA account. The CLI test
 operator owns the setup, browser handoffs, and evidence. Update this runbook
 when the launch configuration, browser handoff, or approval flow changes.
 
+Keep this runbook, preflight evidence and proof criteria with the operator. The fresh replay chat receives only the approved prompt below so the run tests the agent's own discovery. If the operator supplies a workaround or implementation hint, record where the unassisted run stopped and label the continuation as assisted.
+
 ## Print the preflight table before every run
 
 Fill in each row from the actual tools and sessions for **this** run. Print
@@ -48,6 +50,7 @@ Callum confirms whether to start the run after reviewing the results.
   cache. Start the acceptance prompt in a fresh chat after approval. The
   preflight can verify the configured skill. The replay must independently
   show which skill and CLI it uses.
+- Require a fresh app identity, and verify that its owner/app pair has no usable grant before approval. A fresh chat alone does not reset grants. Keep previous app credentials, cached responses and operator evidence out of the replay workspace.
 
 ## Verify regular Chrome
 
@@ -92,6 +95,8 @@ test credit, and the separate consent screen in Dev Web. **App added** records
 ownership. **Grant access** is the data authorization. Follow the grant with a
 fresh payment-free app read, browse and search checks, and a reload that
 still shows the data. Record each result separately.
+
+Verify that the active grant matches the intended owner, app and exact stored scope; a redirect alone does not prove authorization. Compare a small expected record sample or fingerprint before and after reload, without copying private highlight text into shared reports. Record whether reload re-read Vana or restored a cache: cached rendering proves persistence, while continued grant-backed access requires a separate successful read. Confirm payment-free access from the read result or explicit exemption, rather than inferring it from HTTP success. Mark each approval, read and reload outcome as passed, failed, blocked or not observed.
 
 Check the original Dev Web consent tab as well. After the app saves and shows
 the highlights, it must acknowledge delivery for the same request with the
