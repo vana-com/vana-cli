@@ -160,6 +160,28 @@ describe("collection readiness", () => {
     expect(calls).toEqual(["detect"]);
   });
 
+  it("refuses a server whose owner is not confirmed and says why", async () => {
+    const { calls, state, deps } = fixture();
+    deps.interactive = true;
+    state.server = {
+      ...target,
+      health: {
+        ...target.health!,
+        owner: null,
+        ownerUnconfirmed: "Could not confirm it. Check your connection.",
+      },
+    };
+    expect(await prepareCollection(deps)).toMatchObject({
+      ready: false,
+      exitCode: 5,
+      reason: "personal_server_owner_unknown",
+      message:
+        "Could not confirm it. Check your connection. No source data was requested.",
+      remedy: "vana server status",
+    });
+    expect(calls).toEqual(["detect"]);
+  });
+
   it("does not bind collection to an account switched during approval", async () => {
     const { state, deps } = fixture();
     deps.checkAccess = async () => {

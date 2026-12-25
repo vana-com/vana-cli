@@ -285,7 +285,7 @@ export async function runServerStart(
     io.say(
       other.owner
         ? `${other.url} runs a Personal Server for ${other.owner}; yours will use another port.`
-        : `Something else answers at ${other.url}; yours will use another port.`,
+        : `${other.ownerUnconfirmed ?? `Something else answers at ${other.url}.`} Yours will use another port.`,
     );
   }
 

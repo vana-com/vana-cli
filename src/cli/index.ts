@@ -3373,6 +3373,12 @@ async function runStatus(options: GlobalOptions): Promise<number> {
       runtime: status.runtime,
       personalServer: ownRunning ? status.personalServer : "unavailable",
       personalServerUrl: ownRunning ? status.personalServerUrl : null,
+      ...(status.personalServerOwnerUnconfirmed
+        ? {
+            personalServerOwnerUnconfirmed:
+              status.personalServerOwnerUnconfirmed,
+          }
+        : {}),
       ownPersonalServer: {
         running: ownRunning,
         url: ownRunning ? (status.personalServerUrl ?? null) : null,
@@ -3420,6 +3426,10 @@ async function runStatus(options: GlobalOptions): Promise<number> {
     emit.keyValue("Personal Server", "not running", "warning");
   } else {
     emit.keyValue("Personal Server", "not connected", "warning");
+  }
+
+  if (status.personalServerOwnerUnconfirmed) {
+    emit.detail(status.personalServerOwnerUnconfirmed);
   }
 
   renderOwnerIdentity(emit, identity, options);
@@ -4212,7 +4222,7 @@ async function runServerStatus(
         state: own.state,
         url: own.url,
         source: own.source,
-        owner,
+        owner: own.health?.ownerUnconfirmed ? null : owner,
         running: own.state === "available",
         publicUrl: live?.url ?? null,
         publicNetwork: live?.network ?? null,
@@ -4323,7 +4333,10 @@ async function runServerStatus(
     emit.keyValue("Version", own.health.version, "muted");
     emit.keyValue("Uptime", formatUptime(own.health.uptime), "muted");
   }
-  if (owner) {
+  if (own.health?.ownerUnconfirmed) {
+    emit.keyValue("Owner", "not confirmed", "warning");
+    emit.detail(own.health.ownerUnconfirmed);
+  } else if (owner) {
     emit.keyValue(other ? "Signed in as" : "Owner", owner, "muted");
   }
   if (totalScopeCount > 0) {
@@ -8913,6 +8926,9 @@ async function runLogin(
             "To run a separate Personal Server for this account instead: vana server start",
           );
         } else {
+          if (runningServer?.ownerUnconfirmed) {
+            renderer.detail(runningServer.ownerUnconfirmed);
+          }
           const current = resolveNetwork(options.network).name;
           knownServer = await findKnownAccountServer(address, current);
           if (knownServer) {
@@ -9072,11 +9088,16 @@ async function settleCloudLogin(
 async function detectRunningServer(): Promise<{
   url: string;
   owner: string | null;
+  ownerUnconfirmed?: string;
 } | null> {
   try {
     const target = await detectPersonalServerTarget();
     return target.state === "available" && target.url
-      ? { url: target.url, owner: target.health?.owner ?? null }
+      ? {
+          url: target.url,
+          owner: target.health?.owner ?? null,
+          ownerUnconfirmed: target.health?.ownerUnconfirmed,
+        }
       : null;
   } catch {
     return null;

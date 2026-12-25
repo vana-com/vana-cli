@@ -9,6 +9,7 @@ import type { VanaNetworkName } from "../../core/network.js";
 import type { ResolvedNode } from "../../pdpp/host.js";
 import { LOCAL_SERVER_PORTS, localServerNetwork } from "./config.js";
 import type { OwnerBinding } from "./owner-binding.js";
+import { resolveServerOwner } from "../server-owner.js";
 import {
   defaultTunnelProcessDeps,
   stopTunnelClients,
@@ -19,6 +20,8 @@ import {
 export interface RunningServer {
   url: string;
   owner: string | null;
+  /** Set when nothing confirmed the owner: why, and what to do. */
+  ownerUnconfirmed?: string;
   /** The server's own key address, when its health reports one. */
   identity?: string | null;
 }
@@ -37,7 +40,6 @@ export async function findRunningServers(
       });
       if (!response.ok) continue;
       const body = (await response.json()) as {
-        owner?: unknown;
         identity?: { address?: unknown };
       };
       // A server also answers on its approval port (port + 1); its own key
@@ -50,7 +52,7 @@ export async function findRunningServers(
       if (identity) seen.add(identity.toLowerCase());
       found.push({
         url,
-        owner: typeof body.owner === "string" ? body.owner : null,
+        ...(await resolveServerOwner(url, body, fetchImpl)),
         identity,
       });
     } catch {
