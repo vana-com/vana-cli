@@ -229,6 +229,12 @@ export async function queryStatus(): Promise<StatusQueryResult> {
     personalServerUrl: personalServer.url,
     personalServerSource: personalServer.source,
     personalServerOwner: personalServer.health?.owner ?? null,
+    ...(personalServer.health?.ownerUnconfirmed
+      ? {
+          personalServerOwnerUnconfirmed:
+            personalServer.health.ownerUnconfirmed,
+        }
+      : {}),
     personalServerInfo: {
       url: personalServer.url,
       status: personalServer.state,

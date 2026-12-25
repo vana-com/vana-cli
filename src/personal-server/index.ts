@@ -4,6 +4,7 @@ import type { CliEvent, PersonalServerState } from "../core/cli-types.js";
 import { readCliConfig } from "../core/state-store.js";
 import { normalizeScope, resolveScopes } from "./scope-resolver.js";
 import { createPersonalServerClient } from "./client.js";
+import { LOOPBACK_HOSTS, resolveServerOwner } from "./server-owner.js";
 import { readCachedConnectorMetadata } from "../connectors/registry.js";
 import { getConnectorCacheDir } from "../core/paths.js";
 import {
@@ -32,6 +33,8 @@ export interface PersonalServerHealth {
   version: string;
   uptime: number;
   owner: string | null;
+  /** Set when nothing confirmed the owner: why, and what to do. */
+  ownerUnconfirmed?: string;
   /** The server's own address, which its registration is keyed by. */
   identity?: string | null;
   /** The gateway it serves, which says its network. */
@@ -116,10 +119,16 @@ export async function detectPersonalServerTarget(
   ): Promise<PersonalServerTarget | null> => {
     if (!url) return null;
     const key = normalizeServerUrl(url);
-    if (inspecting && seen.has(key)) return null;
+    if (seen.has(key)) return null;
     seen.add(key);
     return detectTargetAt(url, source);
   };
+  // An unknown owner is never taken for this account while another server may
+  // be its own. Without an account there is nothing to compare.
+  const isOurs = (target: PersonalServerTarget): boolean =>
+    !account ||
+    (Boolean(target.health?.owner) &&
+      !personalServerOwnerMismatch(target.health?.owner, account));
   const config = await readCliConfig();
   const configured = await probe(config.personalServerUrl, "config");
   // A configured URL is a deliberate destination, including a foreign server
@@ -127,13 +136,7 @@ export async function detectPersonalServerTarget(
   if (configured && !inspecting) return configured;
 
   const saved = await probe(loadPersonalServerSession()?.url, "auth");
-  if (
-    saved &&
-    !inspecting &&
-    !personalServerOwnerMismatch(saved.health?.owner, account)
-  ) {
-    return saved;
-  }
+  if (saved && !inspecting && isOurs(saved)) return saved;
 
   const explicit = await probe(process.env.VANA_PERSONAL_SERVER_URL, "env");
   if (explicit && !inspecting) return explicit;
@@ -143,15 +146,15 @@ export async function detectPersonalServerTarget(
         DEFAULT_PORTS.map((port) => probe(`http://localhost:${port}`, "scan")),
       )
     : [];
+  let scannedUnknown: PersonalServerTarget | null = null;
   let scannedForeign: PersonalServerTarget | null = null;
   if (!inspecting) {
     for (const port of DEFAULT_PORTS) {
       const target = await probe(`http://localhost:${port}`, "scan");
       if (!target) continue;
-      if (!personalServerOwnerMismatch(target.health?.owner, account)) {
-        return target;
-      }
-      scannedForeign ??= target;
+      if (isOurs(target)) return target;
+      if (target.health?.owner) scannedForeign ??= target;
+      else scannedUnknown ??= target;
     }
   }
   const unavailable: PersonalServerTarget = {
@@ -160,12 +163,15 @@ export async function detectPersonalServerTarget(
     source: null,
     health: null,
   };
-  if (!inspecting) return saved ?? scannedForeign ?? unavailable;
+  if (!inspecting) {
+    return saved ?? scannedUnknown ?? scannedForeign ?? unavailable;
+  }
 
   const candidates = [configured, saved, explicit, ...scanned].filter(
     (target): target is PersonalServerTarget => target !== null,
   );
   const selected =
+    candidates.find(isOurs) ??
     candidates.find(
       (target) => !personalServerOwnerMismatch(target.health?.owner, account),
     ) ??
@@ -235,7 +241,8 @@ export async function ingestResult(
     ) {
       return blocked(
         "export_server_owner_mismatch",
-        "The Personal Server has not reported this export's collecting account as its owner.",
+        target.health?.ownerUnconfirmed ??
+          "The Personal Server has not reported this export's collecting account as its owner.",
         "Select the collecting account's Personal Server, then run `vana server sync`.",
       );
     }
@@ -246,11 +253,15 @@ export async function ingestResult(
         "The collecting account changed before this export could be uploaded.",
       );
     }
+    if (!target.health?.owner) {
+      return blocked(
+        "export_server_owner_mismatch",
+        target.health?.ownerUnconfirmed ??
+          "The Personal Server has not reported its owner.",
+      );
+    }
     if (
-      personalServerOwnerMismatch(
-        target.health?.owner,
-        receipt.owner.address,
-      ) &&
+      personalServerOwnerMismatch(target.health.owner, receipt.owner.address) &&
       !options.export.allowForeignServer
     ) {
       return blocked(
@@ -403,8 +414,6 @@ export function resolvePersonalServerAuthConfig(
 
 // localhost, 127.0.0.1 and ::1 are the same server: a server reports one
 // spelling and a port scan or a saved URL often uses another.
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
 function normalizeServerUrl(value: string): string {
   try {
     const url = new URL(value);
@@ -435,7 +444,7 @@ async function fetchHealth(
       status: typeof body.status === "string" ? body.status : "unknown",
       version: typeof body.version === "string" ? body.version : "unknown",
       uptime: typeof body.uptime === "number" ? body.uptime : 0,
-      owner: typeof body.owner === "string" ? body.owner : null,
+      ...(await resolveServerOwner(baseUrl, body)),
       ...(typeof (body.identity as { address?: unknown } | undefined)
         ?.address === "string"
         ? { identity: (body.identity as { address: string }).address }

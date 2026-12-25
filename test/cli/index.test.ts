@@ -6668,6 +6668,34 @@ describe("runCli", () => {
     expect(parsed.sources).toEqual({ connected: 1, needsAttention: 0 });
   });
 
+  it.each([["status"], ["server", "status"]])(
+    "%s %s says when the running server's owner is not confirmed",
+    async (...command) => {
+      const why = "Could not confirm who owns it. Check your connection.";
+      mockDetectPersonalServerTarget.mockResolvedValue({
+        state: "available",
+        url: "http://localhost:8080",
+        source: "scan",
+        health: {
+          status: "ok",
+          version: "1.77.2",
+          uptime: 1,
+          owner: null,
+          ownerUnconfirmed: why,
+        },
+      });
+      const { runCli } = await import("../../src/cli/index.js");
+      const args = ["node", "vana", ...command.filter(Boolean)];
+
+      expect(await runCli(args)).toBe(0);
+      expect(stdout).toContain(why);
+      stdout = "";
+      expect(await runCli([...args, "--json"])).toBe(0);
+      expect(stdout).toContain(why);
+      expect(JSON.parse(stdout.trim()).owner ?? null).toBeNull();
+    },
+  );
+
   it("server sync re-ingests failed scopes", async () => {
     selectExportAccount();
     mockDetectPersonalServerTarget.mockResolvedValue({

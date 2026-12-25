@@ -93,8 +93,7 @@ export async function prepareCollection(
       ready: false,
       exitCode: CliExitCode.SERVER_UNAVAILABLE,
       reason: "personal_server_owner_unknown",
-      message:
-        "The Personal Server has not reported its owner. No source data was requested.",
+      message: `${target.health?.ownerUnconfirmed ?? "The Personal Server has not reported its owner."} No source data was requested.`,
       remedy: "vana server status",
     };
   }

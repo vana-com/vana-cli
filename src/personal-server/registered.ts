@@ -8,6 +8,7 @@
  */
 
 import { createGatewayClient } from "@opendatalabs/vana-sdk";
+import { namedOwner } from "./server-owner.js";
 import {
   VANA_NETWORKS,
   resolveNetwork,
@@ -78,8 +79,9 @@ export interface CheckedServer extends RegisteredServer {
 
 /**
  * Ask each registration's public URL whether it answers, in parallel. A
- * registration only counts as live when its /health says it belongs to this
- * owner and, when it says who it is, that it is the registered server.
+ * registration only counts as live when its /health does not say it belongs
+ * to another owner or is another server. The Gateway lists the server for
+ * this owner, so an answer that names no owner has to say it is that server.
  */
 export async function checkRegisteredServers(
   servers: RegisteredServer[],
@@ -95,16 +97,16 @@ export async function checkRegisteredServers(
         );
         if (!response.ok) return { ...server, reachable: false };
         const health = (await response.json()) as {
-          owner?: unknown;
           identity?: { address?: unknown };
         };
+        const named = namedOwner(health);
         const ownerMatches =
-          typeof health.owner === "string" &&
-          health.owner.toLowerCase() === owner.toLowerCase();
+          named === undefined || named?.toLowerCase() === owner.toLowerCase();
         const identity = health.identity?.address;
         const identityMatches =
-          typeof identity !== "string" ||
-          identity.toLowerCase() === server.serverAddress.toLowerCase();
+          typeof identity === "string"
+            ? identity.toLowerCase() === server.serverAddress.toLowerCase()
+            : named !== undefined;
         return { ...server, reachable: ownerMatches && identityMatches };
       } catch {
         return { ...server, reachable: false };

@@ -34,6 +34,16 @@ describe("checkRegisteredServers", () => {
           JSON.stringify({ owner: OWNER, identity: { address: "0xCCC" } }),
         );
       }
+      // Since 1.77.2 a server names no owner here, only its own address.
+      if (target.startsWith("https://unnamed")) {
+        return Response.json({ identity: { address: "0xAB1" } });
+      }
+      if (target.startsWith("https://other-unnamed")) {
+        return Response.json({ identity: { address: "0xCCC" } });
+      }
+      if (target.startsWith("https://nobody")) {
+        return Response.json({ status: "healthy" });
+      }
       if (target.startsWith("https://gone")) {
         return new Response(
           JSON.stringify({
@@ -51,6 +61,9 @@ describe("checkRegisteredServers", () => {
         server("https://live.example", "0xaaa"),
         server("https://stranger.example", "0xbbb"),
         server("https://rekeyed.example", "0xddd"),
+        server("https://unnamed.example", "0xab1"),
+        server("https://other-unnamed.example", "0xab2"),
+        server("https://nobody.example", "0xab3"),
         server("https://gone.example", "0xeee"),
         server("https://silent.example", "0xfff"),
       ],
@@ -61,6 +74,9 @@ describe("checkRegisteredServers", () => {
       ["https://live.example", true],
       ["https://stranger.example", false],
       ["https://rekeyed.example", false],
+      ["https://unnamed.example", true],
+      ["https://other-unnamed.example", false],
+      ["https://nobody.example", false],
       ["https://gone.example", false],
       ["https://silent.example", false],
     ]);

@@ -142,6 +142,8 @@ export const cliStatusSchema = z.object({
   personalServerSource: personalServerSourceSchema,
   /** Wallet that owns the detected server, which need not be the signed-in one. */
   personalServerOwner: z.string().nullable().optional(),
+  /** Set when nothing confirmed the owner: why, and what to do. */
+  personalServerOwnerUnconfirmed: z.string().optional(),
   personalServerInfo: z
     .object({
       url: z.string().nullable(),
